@@ -1,6 +1,6 @@
 {
   "name": "mi-marketplace",
-  "description": "Skills de razonamiento y validación lógica",
+  "description": "Skills de razonamiento, validación lógica y extracción de contenido",
   "owner": {
     "name": "Juan David Estrada"
   },
@@ -9,6 +9,11 @@
       "name": "validacion-logica",
       "source": "./plugins/validacion-logica",
       "description": "Validación lógico-formal de textos con bases del derecho: trazabilidad, validez, sin redundancia"
+    },
+    {
+      "name": "tweet-a-documento",
+      "source": "./plugins/tweet-a-documento",
+      "description": "Extrae un tweet o hilo de X a markdown con tu Chrome; opcionalmente lo sube a NotebookLM"
     }
   ]
 }

@@ -1,0 +1,10 @@
+{
+  "name": "tweet-a-documento",
+  "description": "Extrae un tweet o hilo de X a markdown usando tu Chrome (Claude in Chrome), con imágenes y enlaces reales; opcionalmente lo sube a NotebookLM.",
+  "version": "0.1.0",
+  "license": "MIT",
+  "author": {
+    "name": "Juan David Estrada"
+  },
+  "keywords": ["twitter", "x", "tweet", "hilo", "markdown", "chrome", "notebooklm"]
+}
