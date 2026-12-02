@@ -42,6 +42,61 @@
       .filter(Boolean)
       .join("\n\n");
 
+  const imagenOrig = (s) =>
+    /name=/.test(s) ? s.replace(/name=[^&]+/, "name=orig") : s + (s.includes("?") ? "&" : "?") + "name=orig";
+
+  // Artículos largos de X: el cuerpo es HTML con estructura (p, h3, ul, figure...).
+  // Se pasa a markdown aquí; cada figura queda como [[imagen:N]] (N cuenta desde 1
+  // en la lista de imágenes) para que el conversor la ponga en su lugar.
+  const enLinea = (n) => {
+    if (n.nodeType === Node.TEXT_NODE) return n.textContent;
+    if (n.nodeType !== Node.ELEMENT_NODE) return "";
+    const dentro = [...n.childNodes].map(enLinea).join("");
+    switch (n.tagName) {
+      case "A": {
+        const href = n.href || "";
+        return href && dentro.trim() ? `[${dentro.trim()}](${href})` : dentro;
+      }
+      case "STRONG": case "B": {
+        // X anida dos etiquetas de negrita; se evita "****texto****".
+        const d = dentro.trim().replace(/^\*\*([\s\S]*)\*\*$/, "$1");
+        return d ? `**${d}**` : dentro;
+      }
+      case "EM": case "I": return dentro.trim() ? `*${dentro.trim()}*` : dentro;
+      case "CODE": return "`" + n.textContent + "`";
+      case "BR": return "\n";
+      case "IMG": return "";
+      default: return dentro;
+    }
+  };
+  const aBloques = (cont, imagenes) =>
+    [...cont.children]
+      .map((el) => {
+        const tag = el.tagName;
+        if (tag === "STYLE" || tag === "SCRIPT" || tag === "NOSCRIPT") return ""; // el cuerpo trae su CSS
+        if (/^H[1-6]$/.test(tag)) return "#".repeat(Math.max(2, Number(tag[1]))) + " " + el.innerText.replace(/\s+/g, " ").trim();
+        if (tag === "P") return enLinea(el).trim();
+        if (tag === "UL" || tag === "OL")
+          return [...el.children]
+            .filter((li) => li.tagName === "LI")
+            .map((li, k) => (tag === "OL" ? `${k + 1}. ` : "- ") + enLinea(li).trim())
+            .join("\n");
+        if (tag === "BLOCKQUOTE") return enLinea(el).trim().split("\n").map((l) => "> " + l).join("\n");
+        if (tag === "PRE") return "```\n" + el.innerText.replace(/\n$/, "") + "\n```";
+        if (tag === "FIGURE") {
+          const marcas = [...el.querySelectorAll("img")]
+            .filter((i) => i.src.includes("pbs.twimg.com/"))
+            .map((i) => { imagenes.push(imagenOrig(i.src)); return `[[imagen:${imagenes.length}]]`; });
+          const pie = el.querySelector("figcaption");
+          return marcas.join("\n\n") + (pie && pie.innerText.trim() ? `\n\n*${pie.innerText.trim()}*` : "");
+        }
+        if (tag === "HR") return "---";
+        if (el.children.length) return aBloques(el, imagenes);
+        return enLinea(el).trim();
+      })
+      .filter(Boolean)
+      .join("\n\n");
+
   const idDeEnlaces = (raiz) =>
     [...raiz.querySelectorAll("a[href*='/status/']")]
       .map((a) => (a.getAttribute("href").match(STATUS) || [])[2])
@@ -63,8 +118,18 @@
       propios(art, `a[href='/${usuario}']`).map((a) => a.innerText.trim()).find((t) => t && !t.startsWith("@")) || "";
     const divsTexto = propios(art, "div[lang]");
     let texto = textoDe(divsTexto);
-    const largo = art.querySelector("[data-testid='twitterArticleRichTextView'], [data-testid='twitterArticleReadView']");
-    if (largo) texto = largo.innerText.trim();
+    const cuerpo = art.querySelector("[data-article-part='body']");
+    let articulo = null;
+    if (cuerpo) {
+      const imgsArticulo = [];
+      texto = aBloques(cuerpo, imgsArticulo);
+      const portada = art.querySelector("[data-article-part='cover'] img");
+      articulo = {
+        titulo: (art.querySelector("[data-article-part='title']")?.innerText || "").trim(),
+        portada: portada ? imagenOrig(portada.src) : null,
+        imagenes: imgsArticulo,
+      };
+    }
 
     let cita = null;
     if (anidado) {
@@ -76,11 +141,13 @@
       };
     }
 
-    const imagenes = propios(art, "img")
-      .map((i) => i.src)
-      .filter((s) => s.includes("pbs.twimg.com/media/"))
-      .map((s) => (/name=/.test(s) ? s.replace(/name=[^&]+/, "name=orig") : s + (s.includes("?") ? "&" : "?") + "name=orig"))
-      .filter((v, i, a) => a.indexOf(v) === i);
+    const imagenes = articulo
+      ? articulo.imagenes
+      : propios(art, "img")
+          .map((i) => i.src)
+          .filter((s) => s.includes("pbs.twimg.com/media/"))
+          .map(imagenOrig)
+          .filter((v, i, a) => a.indexOf(v) === i);
     const video =
       propios(art, "video").length > 0 ||
       propios(art, "img").some((i) => /video_thumb|amplify_video|tweet_video/.test(i.src));
@@ -97,6 +164,7 @@
       fecha: fechaDeId(id),
       url: `https://x.com/${usuario}/status/${id}`,
       texto,
+      articulo: articulo ? { titulo: articulo.titulo, portada: articulo.portada } : null,
       truncado,
       cita,
       imagenes,
@@ -173,6 +241,7 @@
     con_video: hilo.filter((t) => t.video).length,
     con_cita: hilo.filter((t) => t.cita).length,
     imagenes: hilo.reduce((s, t) => s + t.imagenes.length, 0),
+    articulo: hilo.some((t) => t.articulo),
   });
   };
   window.__tweetADocumento = null;

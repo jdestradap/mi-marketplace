@@ -19,6 +19,9 @@ from pathlib import Path
 
 AGENTE = "Mozilla/5.0 (compatible; tweet-a-documento)"
 TCO = re.compile(r"\[([^\]]*)\]\((https?://t\.co/[A-Za-z0-9]+)\)")
+MARCA_IMG = re.compile(r"\[\[imagen:(\d+)\]\]")
+NEGRITA_DOBLE = re.compile(r"\*{4}(.+?)\*{4}")
+TITULO_NEGRITA = re.compile(r"^(#{1,6} )\*+(.+?)\*+[ \t]*$", re.M)
 
 
 def resolver_tco(url: str, timeout: float = 8.0) -> str | None:
@@ -80,12 +83,42 @@ def a_markdown(datos: dict, carpeta: Path, imagenes: bool = True, resolver=resol
 
     cuerpo: list[str] = []
     n_img = 0
+
+    def imagen_md(url: str) -> str:
+        nonlocal n_img
+        n_img += 1
+        if imagenes:
+            dir_img.mkdir(exist_ok=True)
+            archivo = dir_img / f"img-{n_img}.jpg"
+            if descargar(url, archivo):
+                return f"![imagen {n_img}]({base}/{archivo.name})"
+        return f"![imagen {n_img}]({url})"
+
+    articulo = next((t["articulo"] for t in tweets if t.get("articulo")), None)
+    if articulo and articulo.get("portada"):
+        cuerpo += [imagen_md(articulo["portada"]), ""]
+
     for i, t in enumerate(tweets, 1):
         if total > 1:
             cuerpo.append(f"## {i}/{total}")
             cuerpo.append("")
         texto, urls = reemplazar_enlaces(t.get("texto", ""), resolver)
         todas_urls += urls
+        # Las figuras de un artículo vienen como [[imagen:N]] y se ponen en su lugar.
+        lista_img = t.get("imagenes") or []
+        usadas: set[int] = set()
+
+        def poner(m: re.Match) -> str:
+            k = int(m.group(1))
+            if 1 <= k <= len(lista_img):
+                usadas.add(k)
+                return imagen_md(lista_img[k - 1])
+            return ""
+
+        texto = MARCA_IMG.sub(poner, texto)
+        # Títulos con negrita adentro ("### ****x****") quedan como "### x".
+        texto = TITULO_NEGRITA.sub(lambda m: m.group(1) + m.group(2).strip(), texto)
+        texto = NEGRITA_DOBLE.sub(r"**\1**", texto)
         cuerpo.append(texto.strip() or "_(sin texto)_")
         cuerpo.append("")
         if t.get("truncado"):
@@ -96,17 +129,10 @@ def a_markdown(datos: dict, carpeta: Path, imagenes: bool = True, resolver=resol
             todas_urls += urls_cita
             cuerpo.append(cita_md(f"Cita de {c.get('usuario') or 'otro usuario'}:\n{texto_cita.strip()}"))
             cuerpo.append("")
-        for url in t.get("imagenes") or []:
-            n_img += 1
-            if imagenes:
-                dir_img.mkdir(exist_ok=True)
-                archivo = dir_img / f"img-{n_img}.jpg"
-                if descargar(url, archivo):
-                    cuerpo.append(f"![imagen {n_img}]({base}/{archivo.name})")
-                else:
-                    cuerpo.append(f"![imagen {n_img}]({url})")
-            else:
-                cuerpo.append(f"![imagen {n_img}]({url})")
+        for k, url in enumerate(lista_img, 1):
+            if k in usadas:
+                continue
+            cuerpo.append(imagen_md(url))
             cuerpo.append("")
         if t.get("video"):
             cuerpo.append(f"_Video: [ver en X]({t['url']})_")
@@ -123,12 +149,15 @@ def a_markdown(datos: dict, carpeta: Path, imagenes: bool = True, resolver=resol
 
     fecha = (primero.get("fecha") or "")[:10]
     usuario = primero["usuario"]
-    titulo = f"Hilo de {usuario}" if total > 1 else f"Tweet de {usuario}"
+    if articulo and articulo.get("titulo"):
+        titulo = articulo["titulo"]
+    else:
+        titulo = f"Hilo de {usuario}" if total > 1 else f"Tweet de {usuario}"
     unicas = list(dict.fromkeys(u for u in todas_urls if u))
 
     encabezado = [
         "---",
-        "tipo: tweet",
+        f"tipo: {'articulo-x' if articulo else 'tweet'}",
         f"autor: {json.dumps(primero.get('nombre') or '', ensure_ascii=False)}",
         f"usuario: \"{usuario}\"",
         f"url: {primero['url']}",

@@ -52,4 +52,5 @@ No subir a NotebookLM nada que venga de repositorios o wikis privadas del usuari
 
 - Depende de la estructura de la página de X (revisada el 2026-12-02: un `<article>` por tweet, la cita como `<article>` anidado, el texto en `div[lang]`, la fecha sacada del id). Si X cambia su página, el script puede devolver "No se encontró el tweet principal". En ese caso, plan B: `get_page_text` sobre la pestaña y armar el markdown a mano, avisando que fue manual.
 - Solo junta los tweets seguidos del mismo autor (el hilo). Las respuestas de otros se ignoran.
-- Los artículos largos de X (X Articles) se toman con `innerText`; puede perder formato.
+- Los artículos largos de X (X Articles) se detectan por `[data-article-part='body']`: el cuerpo se pasa a markdown (títulos, listas, enlaces, negritas) con la portada arriba y cada figura en su lugar; el documento toma el título del artículo y `tipo: articulo-x`.
+- Si Chrome bloqueó una descarga y luego el usuario la permitió, puede guardar la vieja como `tweet-<id>.json` y la nueva como `tweet-<id> (1).json`: usar la más reciente.

@@ -59,6 +59,43 @@ class PruebasAMarkdown(unittest.TestCase):
         self.assertNotIn("## 1/1", md)
         self.assertIn("# Tweet de @Autora", md)
 
+    def test_articulo_pone_titulo_portada_e_imagenes_en_su_lugar(self):
+        datos = {
+            "tweets": [
+                {
+                    "id": "200",
+                    "usuario": "@autora",
+                    "nombre": "Autora",
+                    "fecha": "2026-11-20T10:00:00.000Z",
+                    "url": "https://x.com/autora/status/200",
+                    "texto": "Intro.\n\n### Sección\n\n[[imagen:1]]\n\n- punto\n\n[[imagen:9]]",
+                    "articulo": {"titulo": "Mi artículo", "portada": "https://pbs.twimg.com/media/P.jpg?name=orig"},
+                    "truncado": False,
+                    "cita": None,
+                    "imagenes": ["https://pbs.twimg.com/media/A.jpg?name=orig", "https://pbs.twimg.com/media/B.jpg?name=orig"],
+                    "video": False,
+                    "tarjeta": None,
+                }
+            ]
+        }
+        _, md = self.convertir(datos)
+        self.assertIn("tipo: articulo-x", md)
+        self.assertIn("# Mi artículo (2026-11-20)", md)
+        self.assertLess(md.index("media/P.jpg"), md.index("Intro."))  # portada antes del cuerpo
+        self.assertLess(md.index("### Sección"), md.index("media/A.jpg"))  # figura en su lugar
+        self.assertLess(md.index("media/A.jpg"), md.index("- punto"))
+        self.assertIn("media/B.jpg", md)  # la no referenciada va al final
+        self.assertNotIn("[[imagen:", md)  # marcas inválidas se quitan
+
+    def test_negrita_doble_y_titulos_con_negrita(self):
+        datos = cargar()
+        datos["tweets"] = datos["tweets"][:1]
+        datos["tweets"][0]["texto"] = "### ****Sección****\n\n****Idea clave****. Resto **normal**."
+        _, md = self.convertir(datos)
+        self.assertIn("### Sección\n", md)
+        self.assertIn("**Idea clave**. Resto **normal**.", md)
+        self.assertNotIn("****", md)
+
     def test_sin_tweets_falla(self):
         with self.assertRaises(ValueError):
             self.convertir({"tweets": []})
